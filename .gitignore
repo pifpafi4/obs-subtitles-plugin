@@ -17,7 +17,13 @@ sdk/
 third_party/
 
 # --- Decompressed runtime models (tools/prepare_models.py) ---
-data/obs-plugins/obs-subtitles-plugin/models/
+# (kept small files like other/languages.json are tracked)
+data/obs-plugins/obs-subtitles-plugin/models/*.tzf
+data/obs-plugins/obs-subtitles-plugin/models/*.onnx
+data/obs-plugins/obs-subtitles-plugin/models/*.tpar
+data/obs-plugins/obs-subtitles-plugin/models/other/*.tzf
+data/obs-plugins/obs-subtitles-plugin/models/other/*.onnx
+data/obs-plugins/obs-subtitles-plugin/models/other/*.tpar
 
 # --- Local / generated test artifacts ---
 tools/install.log

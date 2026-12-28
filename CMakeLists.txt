@@ -20,6 +20,7 @@ add_library(obs-subtitles-plugin MODULE
     src/plugin-main.cpp
     src/channel-registry.cpp
     src/asr-worker.cpp
+    src/model-catalog.cpp
     src/asr-filter.cpp
     src/caption-source.cpp
     src/text-render.cpp

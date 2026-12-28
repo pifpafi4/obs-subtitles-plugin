@@ -42,6 +42,8 @@ public:
 
 private:
 	void thread_main();
+	bool ensure_models(const std::string &lang);
+	void release_models();
 	bool ensure_session(const std::string &lang);
 	void feed_mono16(const float *pcm, size_t n);
 	void handle_events(const std::string &json_str);
@@ -70,6 +72,7 @@ private:
 	// Worker-thread state only.
 	void *resampler_ = nullptr;     // audio_resampler_t*
 	void *models_ = nullptr;        // tinyasr_models* (shared)
+	std::string models_key_;        // data-dir-relative .tzf path of models_
 	void *session_ = nullptr;       // tinyasr_session*
 	std::vector<float> pending_;    // resampled 16k mono not yet fed
 	std::vector<SubWord> committed_;
@@ -78,4 +81,5 @@ private:
 
 	// Silence-clearing bookkeeping (worker thread only).
 	std::chrono::steady_clock::time_point last_text_activity_{};
-	bool has_text_ = false;};
+	bool has_text_ = false;
+};

@@ -3,17 +3,19 @@
 #include <obs-module.h>
 #include <media-io/audio-resampler.h>
 
+#include <map>
+
 #include "tinyasr.h"
 #include "json.hpp"
 #include "channel-registry.h"
+#include "model-catalog.h"
 
 // Max number of committed words kept for display (FIFO).
 static constexpr size_t kMaxCommittedWords = 600;
 // Max pending audio blocks (10 ms each); beyond this we drop the oldest so
 // the audio thread never blocks and memory stays bounded.
 static constexpr size_t kMaxQueuedBlocks = 600;
-// The gzip-free model files bundled with the plugin under data/.
-static constexpr const char *kModelAsrFile = "models/en-ru-uk.tzf";
+// Shared VAD and paragraph models (the recognizer .tzf is chosen per language).
 static constexpr const char *kModelVadFile = "models/silero_vad.onnx";
 static constexpr const char *kModelParaFile = "models/tinypar.tpar";
 
@@ -29,11 +31,16 @@ std::string module_file(const char *file)
 	return s;
 }
 
-// Shared TinyASR model instance (loaded once, used by all channels).
-struct SharedModels {
-	std::mutex mtx;
+// Shared TinyASR model instances, keyed by data-dir-relative .tzf path
+// (one loaded model per language family, shared by all channels using it).
+struct SharedModelEntry {
 	tinyasr_models *m = nullptr;
 	int refs = 0;
+};
+
+struct SharedModels {
+	std::mutex mtx;
+	std::map<std::string, SharedModelEntry> entries;
 };
 
 SharedModels &shared_models()
@@ -112,39 +119,79 @@ void AsrWorker::set_clear_after(int seconds)
 	cv_.notify_one();
 }
 
+bool AsrWorker::ensure_models(const std::string &lang)
+{
+	const std::string rel = catalog_model_for_lang(lang);
+	if (rel.empty()) {
+		blog(LOG_WARNING,
+		     "[obs-subtitles] no model for language '%s' (check models/other/languages.json)",
+		     lang.c_str());
+		return false;
+	}
+	if (models_ && models_key_ == rel)
+		return true;
+	if (models_)
+		release_models();
+
+	SharedModels &sm = shared_models();
+	std::lock_guard<std::mutex> lock(sm.mtx);
+	auto it = sm.entries.find(rel);
+	if (it == sm.entries.end() || !it->second.m) {
+		char err[512] = {0};
+		const std::string asr = module_file(rel.c_str());
+		const std::string vad = module_file(kModelVadFile);
+		tinyasr_models *m = nullptr;
+		if (!asr.empty() && !vad.empty()) {
+			m = tinyasr_load_file(asr.c_str(), vad.c_str(), err, sizeof(err));
+			if (m) {
+				const std::string para = module_file(kModelParaFile);
+				if (!para.empty())
+					tinyasr_set_para_file(m, para.c_str(), err, sizeof(err));
+				tinyasr_set_threads(m, 4);
+			} else {
+				blog(LOG_WARNING, "[obs-subtitles] tinyasr_load_file(%s) failed: %s",
+				     rel.c_str(), err);
+			}
+		} else {
+			blog(LOG_WARNING, "[obs-subtitles] model file not found: %s", rel.c_str());
+		}
+		if (!m)
+			return false;
+		auto &entry = sm.entries[rel];
+		entry.m = m;
+		entry.refs = 0;
+	}
+	auto &entry = sm.entries[rel];
+	entry.refs++;
+	models_ = entry.m;
+	models_key_ = rel;
+	blog(LOG_INFO, "[obs-subtitles] model loaded: %s (lang=%s)", rel.c_str(), lang.c_str());
+	return true;
+}
+
+void AsrWorker::release_models()
+{
+	if (!models_)
+		return;
+	SharedModels &sm = shared_models();
+	{
+		std::lock_guard<std::mutex> lock(sm.mtx);
+		auto it = sm.entries.find(models_key_);
+		if (it != sm.entries.end() && --it->second.refs <= 0) {
+			tinyasr_free(it->second.m);
+			sm.entries.erase(it);
+			blog(LOG_INFO, "[obs-subtitles] model unloaded: %s", models_key_.c_str());
+		}
+	}
+	models_ = nullptr;
+	models_key_.clear();
+}
+
 bool AsrWorker::ensure_session(const std::string &lang)
 {
 	if (session_)
 		return true;
-
-	// Make sure we hold the shared models.
-	if (!models_) {
-		SharedModels &sm = shared_models();
-		std::lock_guard<std::mutex> lock(sm.mtx);
-		if (!sm.m) {
-			char err[512] = {0};
-			std::string asr = module_file(kModelAsrFile);
-			std::string vad = module_file(kModelVadFile);
-			if (!asr.empty() && !vad.empty()) {
-				sm.m = tinyasr_load_file(asr.c_str(), vad.c_str(), err, sizeof(err));
-				if (sm.m) {
-					std::string para = module_file(kModelParaFile);
-					if (!para.empty())
-						tinyasr_set_para_file(sm.m, para.c_str(), err, sizeof(err));
-					tinyasr_set_threads(sm.m, 4);
-				} else {
-					blog(LOG_WARNING, "[obs-subtitles] tinyasr_load_file failed: %s", err);
-				}
-			} else {
-				blog(LOG_WARNING,
-				     "[obs-subtitles] bundled models not found (need %s)", kModelAsrFile);
-			}
-		}
-		if (sm.m)
-			sm.refs++;
-		models_ = sm.m;
-	}
-	if (!models_)
+	if (!ensure_models(lang))
 		return false;
 
 	char err[512] = {0};
@@ -337,8 +384,11 @@ void AsrWorker::thread_main()
 			}
 			committed_.clear();
 			open_.clear();
+			pending_.clear();
 			has_text_ = false;
 			last_text_activity_ = std::chrono::steady_clock::now();
+			// ensure_session -> ensure_models switches the model if the new
+			// language lives in a different .tzf (and keeps it otherwise).
 			ensure_session(lang_now);
 			publish();
 			lock.lock();
@@ -401,15 +451,7 @@ void AsrWorker::thread_main()
 		resampler_ = nullptr;
 	}
 
-	// Release the shared models reference.
-	if (models_) {
-		SharedModels &sm = shared_models();
-		std::lock_guard<std::mutex> lockm(sm.mtx);
-		if (--sm.refs <= 0) {
-			tinyasr_free((tinyasr_models *)sm.m);
-			sm.m = nullptr;
-			sm.refs = 0;
-		}
-		models_ = nullptr;
-	}
+	// Release the shared model reference (frees the model if it was the last).
+	if (models_)
+		release_models();
 }

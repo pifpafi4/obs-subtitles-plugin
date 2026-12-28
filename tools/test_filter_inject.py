@@ -5,7 +5,9 @@ Injects the filter into the saved scene collection (on the mic source),
 launches OBS, greps the new log for our channel-creation line, closes OBS,
 checks for crashes, and restores the original scene file.
 
-Usage: python -I tools/test_filter_inject.py
+Usage: python -I tools/test_filter_inject.py [lang]
+  lang: language code for the injected filter (default: ru; e.g. fr for an
+        extra model from models/other/).
 """
 import json
 import os
@@ -35,14 +37,14 @@ def kill_obs():
     subprocess.run(["taskkill", "/IM", "obs64.exe", "/F"], capture_output=True)
 
 
-def filter_obj():
+def filter_obj(lang="ru"):
     return {
         "prev_ver": 553648131,
         "name": "Speech to Text (TinyASR)",
         "uuid": str(uuid.uuid4()),
         "id": "obs_subtitles_asr_filter",
         "versioned_id": "obs_subtitles_asr_filter",
-        "settings": {"lang": "ru", "quality": 1, "color": 0xFF6EE7B7, "label": ""},
+        "settings": {"lang": lang, "quality": 1, "color": 0xFF6EE7B7, "label": ""},
         "mixers": 255,
         "sync": 0,
         "flags": 0,
@@ -64,6 +66,7 @@ def filter_obj():
 
 
 def main():
+    lang = sys.argv[1] if len(sys.argv) > 1 else "ru"
     if not os.path.exists(SCENE):
         print("scene file not found:", SCENE)
         return 2
@@ -77,11 +80,11 @@ def main():
         print("no AuxAudioDevice1 in scene")
         return 2
     filters = [f for f in (mic.get("filters") or []) if f.get("id") != "obs_subtitles_asr_filter"]
-    filters.append(filter_obj())
+    filters.append(filter_obj(lang))
     mic["filters"] = filters
     with open(SCENE, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=4)
-    print("[ok] filter injected into mic source")
+    print(f"[ok] filter injected into mic source (lang={lang})")
 
     crash_before = set(os.listdir(CRASH_DIR)) if os.path.isdir(CRASH_DIR) else set()
     log_before = set(os.listdir(LOG_DIR)) if os.path.isdir(LOG_DIR) else set()

@@ -7,6 +7,7 @@
 
 #include "asr-worker.h"
 #include "channel-registry.h"
+#include "model-catalog.h"
 #include "obs-subtitles-plugin.h"
 
 namespace {
@@ -156,12 +157,12 @@ obs_properties_t *filter_get_properties(void *)
 
 	obs_properties_add_list(props, "lang", obs_module_text("AsrFilter.Language"),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-	// The en-ru-uk model pack languages.
-	// (labels are translated by the locale file)
+	// Base model (en-ru-uk) + extra languages from models/other/languages.json.
 	obs_property_t *lang = obs_properties_get(props, "lang");
-	obs_property_list_add_string(lang, "Русский (ru)", "ru");
-	obs_property_list_add_string(lang, "Українська (uk)", "uk");
-	obs_property_list_add_string(lang, "English (en)", "en");
+	for (const ModelLang &l : catalog_all_languages()) {
+		const std::string label = l.name + " (" + l.code + ")";
+		obs_property_list_add_string(lang, label.c_str(), l.code.c_str());
+	}
 
 	obs_properties_add_color(props, "color", obs_module_text("AsrFilter.Color"));
 	obs_properties_add_text(props, "label", obs_module_text("AsrFilter.Label"),
