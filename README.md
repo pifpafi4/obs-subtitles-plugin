@@ -138,6 +138,19 @@ tools\build_plugin.bat
 
 Результат: `build\obs-subtitles-plugin.dll`.
 
+### Релизные пакеты (1 / несколько / все модели)
+
+Готовые архивы для GitHub Releases (в `output/`, добавлена в `.gitignore`) собираются
+скриптами из папки `scripts/`:
+
+- `scripts\build_single_model.bat` — только `en-ru-uk.tzf` (ru/uk/en), ~40 МБ;
+- `scripts\build_multi_models.bat` — базовая + выбранные модели (по умолчанию `fr-de zh`);
+- `scripts\build_all_models.bat` — базовая + все модели других языков (~1.49 ГБ).
+
+Подробная инструкция, выбор моделей и структура `output/` — в
+[scripts/README.md](scripts/README.md). Для релизной упаковки `tools\prepare_models.py`
+запускать не нужно: модели распаковываются в `output/` из `third_party\tinyasr\models\*.tzf.gz`.
+
 ## Установка
 
 OBS 33 для сторонних плагинов использует путь `C:\ProgramData\obs-studio\plugins\<plugin>\`
@@ -158,6 +171,10 @@ C:\ProgramData\obs-studio\plugins\obs-subtitles-plugin\data\models\other\{*.tzf,
 
 Альтернатива: `cmake --install build` с `-DOBS_INSTALL_PREFIX=C:/ProgramData/obs-studio`
 (или своим путём для portable-установки). Установка с моделями других языков занимает ~1.5 ГБ.
+
+Для установки из релизного архива (`output\obs-subtitles-plugin-en-ru-uk.zip` и т.п.)
+распакуйте его в `C:\ProgramData\obs-studio\plugins\` — внутри архива уже лежит папка
+`obs-subtitles-plugin\` с DLL и `data\`.
 
 ## Использование
 

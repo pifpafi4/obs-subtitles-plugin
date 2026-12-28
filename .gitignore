@@ -25,6 +25,9 @@ data/obs-plugins/obs-subtitles-plugin/models/other/*.tzf
 data/obs-plugins/obs-subtitles-plugin/models/other/*.onnx
 data/obs-plugins/obs-subtitles-plugin/models/other/*.tpar
 
+# --- Release packages built by scripts/ (go to GitHub Releases) ---
+output/
+
 # --- Local / generated test artifacts ---
 tools/install.log
 tools/scene_backup.json
@@ -37,6 +40,8 @@ tools/smoke/*.exe
 tools/smoke/*.pdb
 
 # --- Editor / OS / tooling ---
+__pycache__/
+*.pyc
 .zcode/
 .vs/
 .vscode/
