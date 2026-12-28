@@ -1,0 +1,42 @@
+# --- Build outputs ---
+build/
+out/
+*.obj
+*.o
+*.pdb
+*.exe
+*.dll
+*.lib
+*.exp
+*.ilk
+
+# --- Generated SDK (tools/build_obs_sdk.py from the installed OBS) ---
+sdk/
+
+# --- Third-party checkouts (tinyasr, obs-studio, obs-plugintemplate) ---
+third_party/
+
+# --- Decompressed runtime models (tools/prepare_models.py) ---
+data/obs-plugins/obs-subtitles-plugin/models/
+
+# --- Local / generated test artifacts ---
+tools/install.log
+tools/scene_backup.json
+tools/obs_ws_backup.json
+tools/smoke/*.raw
+tools/smoke/out_*.png
+tools/smoke/test_ru.wav
+tools/smoke/*.obj
+tools/smoke/*.exe
+tools/smoke/*.pdb
+
+# --- Editor / OS / tooling ---
+.zcode/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+desktop.ini
+.DS_Store
